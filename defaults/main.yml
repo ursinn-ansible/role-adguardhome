@@ -1,0 +1,9 @@
+---
+role_adguardhome_image: 'docker.io/adguard/adguardhome'
+role_adguardhome_container: 'adguard'
+role_adguardhome_volume: 'adguard'
+role_adguardhome_network: 'app-network'
+role_adguardhome_dir: '/opt/app-adguardhome'
+role_adguardhome_force: false
+
+role_adguardhome_config_server_name: "{{ inventory_hostname }}"

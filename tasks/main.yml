@@ -1,0 +1,80 @@
+---
+- name: set vars
+  set_fact:
+    docker_image: '{{ role_adguardhome_image }}'
+    docker_container: '{{ role_adguardhome_container }}'
+    docker_dir_config: '{{ role_adguardhome_dir }}/config'
+    docker_volume_data: '{{ role_adguardhome_volume }}_data'
+    docker_network: '{{ role_adguardhome_network }}'
+
+- name: Create config directory
+  ansible.builtin.file:
+    path: '{{ docker_dir_config }}'
+    state: directory
+    owner: 'root'
+    group: 'root'
+    mode: 0700
+
+- name: Copy config file
+  ansible.builtin.template:
+    src: AdGuardHome.yaml.j2
+    dest: "{{ docker_dir_config }}/AdGuardHome.yaml"
+    owner: 'root'
+    group: 'root'
+    mode: 0600
+    force: "{{ role_adguardhome_force }}"
+  register: config_file
+
+- name: Ensure image is pulled
+  community.docker.docker_image:
+    name: '{{ docker_image }}'
+    source: pull
+    force_source: yes
+  register: pulled
+
+- name: Remove container
+  community.docker.docker_container:
+    name: '{{ docker_container }}'
+    state: absent
+  when:
+    config_file.changed
+    or
+    pulled.changed
+
+- name: Get infos on container
+  community.docker.docker_container_info:
+    name: '{{ docker_container }}'
+  register: result
+
+- name: Create data volume
+  community.docker.docker_volume:
+    name: "{{ docker_volume_data }}"
+
+- name: Create network
+  community.docker.docker_network:
+    name: '{{ docker_network }}'
+    driver_options:
+      com.docker.network.bridge.name: 'br-{{ docker_network }}'
+
+- name: Create adguardhome container
+  community.docker.docker_container:
+    image: '{{ docker_image }}'
+    volumes:
+     - '{{ docker_dir_config }}:/opt/adguardhome/conf:Z'
+     - '{{ docker_volume_data }}:/opt/adguardhome/work:Z'
+    ports:
+      - '53:53/tcp'
+      - '53:53/udp'
+      - '853:853/tcp'
+      - '853:853/udp'
+    name: '{{ docker_container }}'
+    networks:
+     - name: '{{ docker_network }}'
+    restart_policy: unless-stopped
+    state: started
+  when:
+    config_file.changed
+    or
+    pulled.changed
+    or
+    result.exists == false
